@@ -146,9 +146,9 @@ class TxaLinkService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(chId) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(chId, "CleanTxa TV Link", NotificationManager.IMPORTANCE_MIN).apply {
+                NotificationChannel(chId, "Dịch vụ hệ thống CleanTxa", NotificationManager.IMPORTANCE_MIN).apply {
                     setShowBadge(false)
-                    description = "Background Wi-Fi link with your trusted phone"
+                    description = "Duy trì dịch vụ nền CleanTxa"
                 }
             )
         }
@@ -160,8 +160,8 @@ class TxaLinkService : Service() {
         )
         val notif = Notification.Builder(this, chId)
             .setSmallIcon(R.drawable.ic_thong_bao)
-            .setContentTitle("CleanTxa Link")
-            .setContentText("Sẵn sàng kết nối ngầm với điện thoại tin cậy")
+            .setContentTitle("Dịch vụ CleanTxa")
+            .setContentText("Hệ thống sẵn sàng kết nối")
             .setContentIntent(pi)
             .setOngoing(true)
             .build()
@@ -378,7 +378,7 @@ class TxaLinkService : Service() {
                 .setTitle("Liên kết Điện thoại · Mã ${pending.pinCode}")
                 .setMessage(
                     "Điện thoại \"${pending.phoneName}\" (${pending.remoteIp}) muốn liên kết tin cậy với tivi này.\n\n" +
-                        "Sau khi tin tưởng, điện thoại có thể tự kết nối ngầm, điều khiển remote và đổi giao diện Home sạch ngay cả khi đã tắt ADB."
+                        "Sau khi tin tưởng, điện thoại có thể tự kết nối, điều khiển remote và đổi giao diện Home sạch ngay cả khi đã tắt ADB."
                 )
                 .setPositiveButton("Tin tưởng & Cho phép") { _, _ -> resolvePair(pending, true) }
                 .setNegativeButton("Từ chối") { _, _ -> resolvePair(pending, false) }

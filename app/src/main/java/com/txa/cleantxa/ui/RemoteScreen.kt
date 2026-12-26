@@ -204,7 +204,7 @@ fun RemoteScreen(vm: PhienLamViec) {
                     ?.let { " · ${tenDep(it)}" }
                     .orEmpty()
                 Text(
-                    t("🔗 Liên kết ngầm$activeAppLabel", "🔗 Wi-Fi Link$activeAppLabel"),
+                    t("🔗 TXALink$activeAppLabel", "🔗 TXALink$activeAppLabel"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
@@ -390,13 +390,13 @@ fun RemoteScreen(vm: PhienLamViec) {
             }
         }
 
-        // ---- ĐẶC QUYỀN ĐỘC QUYỀN CLEANTXA LINK (Chỉ xuất hiện khi có Liên kết ngầm) ----
+        // ---- ĐẶC QUYỀN ĐỘC QUYỀN TXALINK (Chỉ xuất hiện khi có kết nối TXALink) ----
         if (vm.dangLienKetNgam) {
             TxaCard(
-                title = t("Đặc quyền Liên kết ngầm (Độc quyền)", "CleanTxa Link Exclusives"),
+                title = t("Đặc quyền TXALink (Độc quyền)", "TXALink Exclusives"),
                 subtitle = t(
-                    "Những tính năng chỉ hoạt động nhờ cầu nối chạy ngầm trên TV — không cần bật ADB, không cần cấu hình Cast.",
-                    "Exclusive capabilities powered by the background bridge on your TV — zero ADB, zero Cast setup.",
+                    "Những tính năng tương tác trực tiếp với TV — không cần bật ADB, không cần cấu hình Cast.",
+                    "Exclusive capabilities powered by direct TV link — zero ADB, zero Cast setup.",
                 ),
                 icon = Icons.Default.AutoAwesome,
                 highlighted = true,

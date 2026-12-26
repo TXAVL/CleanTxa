@@ -342,6 +342,8 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
     /** Danh sách kênh VTVgo (tải khi mở hộp chọn kênh); rỗng = chưa tải. */
     var dsKenhGo by mutableStateOf<List<com.txa.cleantxa.dulieu.KenhVtvGo.Kenh>>(emptyList())
     var moChonKenh by mutableStateOf(false)
+    /** Ô kênh VTVgo dùng logo trên nền tối thay cho thumbnail nền trắng. Áp dụng lại là đổi cả ô cũ. */
+    var nenToiKenh by mutableStateOf(false)
     var dangTaiKenh by mutableStateOf(false)
     private fun uriVtvGo(ma: String) = "vtvgo://play?mediaType=CHANNEL&contentId=$ma"
     fun coKenh(ma: String) = kenhChon.any { it.goi == GOI_VTVGO && it.uri == uriVtvGo(ma) }
@@ -889,7 +891,7 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
     fun chonTvLink(d: com.txa.cleantxa.link.TxaLinkClient.DiscoveredTv, chuyenMan: Boolean = true) {
         val tok = d.trustedToken ?: com.txa.cleantxa.link.TxaLinkStore.timTvTinCay(ctx, d.tvId)?.token
         if (!tok.isNullOrBlank()) {
-            chay(t("Đang kết nối ngầm tới ${d.name}…", "Linking to ${d.name}…")) {
+            chay(t("Đang kết nối tới ${d.name}…", "Connecting to ${d.name}…")) {
                 napQuaLink(d.ip, d.port, tok, d.tvId, chuyenMan = chuyenMan)
             }
             return
@@ -961,7 +963,7 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
                     }
                 }.awaitAll()
                 if (timThay.isEmpty() && dsTvLink.isEmpty()) {
-                    loi = t("Không thấy tivi nào mở cổng 5555 hay chạy ngầm CleanTxa. Google TV đời mới chỉ bật ADB thì dùng phần ghép đôi 6 số.", "No TV with port 5555 or CleanTxa Link found. For newer Google TVs, use 6-digit Wireless debugging pairing.")
+                    loi = t("Không thấy tivi nào mở cổng 5555 hay bật CleanTxa. Google TV đời mới chỉ bật ADB thì dùng phần ghép đôi 6 số.", "No TV with port 5555 or CleanTxa found. For newer Google TVs, use 6-digit Wireless debugging pairing.")
                 }
             } finally { dangQuet = false }
         }
@@ -1184,6 +1186,10 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
 
     // ---------- Tắt gói ----------
 
+    /** Sony Google TV mà đang tích setupwraith: hỏi trước khi dọn. */
+    fun canhBaoMangSony(): Boolean = chon[KeHoach.SETUPWRAITH] == true &&
+        KeHoach.sonyGoogleTv(thongTin?.manufacturer ?: "", thongTin?.brand ?: "", trangThai?.caiDat ?: emptySet())
+
     fun batDauTat() = chay(t("Đang sao lưu…", "Backing up…")) {
         val info = thongTin ?: return@chay
         if (chanKhongPhaiTivi) return@chay
@@ -1344,7 +1350,7 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
             .put("android", tv0?.android ?: "").put("mau", mauChon?.id ?: "")
             .put("goiTat", org.json.JSONArray(tt.daTat.sorted()))
             .put("giu", org.json.JSONArray((ketQua?.boQua ?: emptyList()).map { it.first }))
-        val nutApp = io { tv.chanDoanNutApp() }
+        val nutApp = io { tv.chanDoanMang() + tv.chanDoanNutApp() }
         du.put("chanDoan", io { tv.chanDoanHome(goiHome) } + "\n# phim-home " + phimHomeGhi + nutApp)
         chiaSeVanBan("cleantxa-report-${tv0?.khoaLuu ?: "tv"}.json", du.toString(2), "application/json")
     }
@@ -1355,12 +1361,15 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
             io { lc.chupManHinhQuaLink() }
                 ?: error(
                     t(
-                        "Không chụp được qua Liên kết ngầm. Kiểm tra TV đang chạy Android 11+ và đã bật quyền Trợ năng của CleanTxa trên TV (một số video bản quyền như Netflix cũng chặn chụp hình).",
-                        "Could not capture over Wi-Fi Link. Ensure the TV runs Android 11+ with CleanTxa Accessibility enabled (DRM video also blocks screenshots).",
+                        "Không chụp được qua TXALink. Kiểm tra TV đang chạy Android 11+ và đã bật quyền Trợ năng của CleanTxa trên TV (một số video bản quyền như Netflix cũng chặn chụp hình).",
+                        "Could not capture over TXALink. Ensure the TV runs Android 11+ with CleanTxa Accessibility enabled (DRM video also blocks screenshots).",
                     )
                 )
         } else {
-            io { tv.chupManHinh() }
+            // Tivi không có lệnh base64 (Xiaomi MiTV4A Android 6): android.util.Base64 ném "bad base-64", báo câu dễ hiểu.
+            try { io { tv.chupManHinh() } } catch (e: IllegalArgumentException) {
+                error(t("Tivi này không cho xem màn hình từ xa. Việc dọn không bị ảnh hưởng.", "This TV doesn't allow viewing its screen remotely. Cleaning isn't affected."))
+            }
         }
         anhTv = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: error(t("Không chụp được (một số tivi cấm chụp khi đang xem HDMI, bấm Home trên remote rồi thử lại).", "Could not capture (some TVs block it on an HDMI input — press Home on the remote and retry)."))
@@ -1408,8 +1417,8 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
             if (!sharedTxt.isNullOrBlank()) linkCanBan = sharedTxt
             error(
                 t(
-                    "Chưa tìm thấy TV tin cậy nào đang chạy ngầm trên cùng mạng Wi-Fi. Hãy ghép tin cậy với TV trước rồi bấm gửi lại.",
-                    "No trusted TV found online on this Wi-Fi. Pair with your TV first, then send again.",
+                    "Chưa tìm thấy TV tin cậy nào trên cùng mạng Wi-Fi. Hãy kết nối với TV trước rồi bấm gửi lại.",
+                    "No trusted TV found online on this Wi-Fi. Connect with your TV first, then send again.",
                 )
             )
         }
@@ -1823,6 +1832,7 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
         phutManCho = j.optInt("home_idle_clock_minutes", 10)
         gonNut = j.optBoolean("top_compact", gonNut)
         j.optJSONArray("dock_apps")?.let { a -> val ds = (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() && !it.startsWith(GOI_KENH) }; if (ds.isNotEmpty()) { dock.clear(); dock.addAll(ds.take(DOCK_TOI_DA)) } }
+        nenToiKenh = j.optBoolean("vgs_nen_toi_kenh", false)
         kenhChon.clear()
         j.optJSONArray("link_tiles")?.let { a -> (0 until a.length()).mapNotNull { com.txa.cleantxa.dulieu.OKenh.tuDong(a.optString(it)) }.forEach { kenhChon.add(it) } }
         // Trình phát IPTV đang dùng (ô IPTV đầu tiên) để thêm kênh mới cũng mở bằng nó.
@@ -1981,6 +1991,7 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
         val kenh = kenhChon.filter { trangThai?.caiDat?.contains(it.goi) == true }
         if (kenh.isNotEmpty()) put("link_tiles", JSONArray(kenh.map { it.dong() }))
         put("dock_apps", JSONArray(kenh.map { GOI_KENH + it.slug } + dock.toList()))
+        if (nenToiKenh) put("vgs_nen_toi_kenh", true)
         if (tenChao.isNotBlank()) put("greeting_name", tenChao.trim())
         themeChon.ghiVao(this)
         if (anhNenRieng != null) { put("wallpaper", true); put("vgs_anh_rieng", true) }
@@ -2071,6 +2082,9 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
         // Ảnh riêng làm nền: tắt ánh sáng sau dock theo màu app (ambient_glow), không thì ảnh gia đình bị ám đỏ / vàng /
         // xanh mỗi lần đổi ô (góp ý dangngoctri2010, 23/10/2026). Nâng cao ghi sau nên người dùng vẫn bật lại được.
         if (anhNenRieng != null) put("ambient_glow", false)
+        // Ảnh app đang chọn làm mờ phủ nửa trên (Home điện ảnh, cinematic_art 70 của theme Apple TV) che mất ảnh riêng.
+        // Ảnh riêng thì để 0; Nâng cao ghi sau nên vẫn bật lại được.
+        if (anhNenRieng != null) put("cinematic_art", 0)
         // Ảnh riêng hiện đúng như ảnh (25/10/2026, góp ý ảnh bị phủ mờ, loang màu): bỏ lớp phủ bầu trời theo giờ của theme,
         // giải mã màu 32-bit thay vì RGB_565. Nâng cao ghi sau nên vẫn đổi lại được.
         // Ảnh riêng sáng làm chìm chữ trắng (26/10/2026, Sony VH22): bóng mờ sau chữ đồng hồ, ngày, thời tiết.
@@ -2255,6 +2269,9 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
         tv.anhKenh = kenhChon.filter { trangThai?.caiDat?.contains(it.goi) == true }.mapNotNull { o ->
             val f = o.slug + ".jpg"
             // VTV1–9 của VTVgo có ảnh sẵn trong app; ô khác tải ảnh (thumbnail VTVgo, og:image FPT Play, tvg-logo IPTV).
+            // Nền tối: logo trong suốt của VTVgo trên nền tối; tải hỏng thì quay về ảnh như cũ.
+            val logo = if (o.goi == GOI_VTVGO && nenToiKenh) ds.firstOrNull { o.uri.endsWith("contentId=" + it.ma) }?.logo?.takeIf { it.isNotBlank() } else null
+            logo?.let { u -> io { com.txa.cleantxa.dulieu.KenhVtvGo.taiLogoNenToi(u) } }?.let { return@mapNotNull f to it }
             val sanCo = if (o.goi == GOI_VTVGO) runCatching { io { ctx.assets.open("kenh/$f").readBytes() } }.getOrNull() else null
             val url = anhCuaO(o) ?: if (o.goi == GOI_VTVGO) ds.firstOrNull { o.uri.endsWith("contentId=" + it.ma) }?.anh else null
             (sanCo ?: url?.let { u -> io { com.txa.cleantxa.dulieu.KenhVtvGo.taiAnh(u) } })?.let { f to it }
@@ -2330,10 +2347,10 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
             val anh = anhNenTheme()
             val bo = boAnhTheme()
             napAnhKenh()
-            thongBao = t("Đang gửi giao diện sang tivi qua Liên kết ngầm…", "Sending look to TV over Wi-Fi Link…")
+            thongBao = t("Đang gửi giao diện sang tivi…", "Sending look to TV…")
             val res = io { lc.apDungHome(targetPkg, json, anh, bo, tv.anhKenh) }
             if (!res.optBoolean("ok", false)) {
-                error(res.optString("error", t("Chưa áp dụng được giao diện qua Liên kết ngầm.", "Couldn't apply look over Wi-Fi Link.")))
+                error(res.optString("error", t("Chưa áp dụng được giao diện lên tivi.", "Couldn't apply look to TV.")))
             }
             homeXong = true
             cauHinhBao = t("Đã áp dụng giao diện mới lên tivi (không cần ADB)!", "Applied new look to the TV (no ADB needed)!")
@@ -2572,7 +2589,7 @@ class PhienLamViec(app: Application) : AndroidViewModel(app) {
     private fun docLaiDsTat() { dsTatTv = tv.goiDangTat(); dsTatNguoiDung = tv.goiTatBoiNguoiDung().toSet() }
 
     fun docDsTat() = chay(t("Đang đọc app đang tắt trên tivi…", "Reading disabled apps on the TV…")) {
-        io { docLaiDsTat() }; chonBatLai.clear(); batLaiBao = ""
+        io { DuLieu.nap(ctx); docLaiDsTat() }; chonBatLai.clear(); batLaiBao = ""
     }
 
     fun batLaiDaChon() = chay(t("Đang bật lại…", "Re-enabling…")) {

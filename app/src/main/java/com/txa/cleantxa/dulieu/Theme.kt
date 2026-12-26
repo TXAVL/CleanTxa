@@ -66,6 +66,17 @@ val THEMES = listOf(
         mapOf("background_color" to "#160C18", "sky_intensity" to 40, "dock_glass" to true, "accent_color" to "#F59E0B", "header_color" to "#FEF3C7"), null, listOf(0xFF160C18, 0xFF4C1D3D, 0xFFD97706)),
     Theme("pho-dem", "Phố đêm Neon", "Neon Night", "Xanh biển sâu & tím neon, khay kính phát sáng", "Deep midnight blue & neon violet, glowing glass dock",
         mapOf("background_color" to "#070B19", "sky_intensity" to 30, "dock_glass" to true, "app_glow" to true, "accent_color" to "#A78BFA", "header_panel" to true), null, listOf(0xFF070B19, 0xFF1E1B4B, 0xFF7C3AED)),
+    // Bốn giao diện theo CleanYourTV 3.6 (MIT, Gathin). Chỉ giữ các khoá CleanTxa Home đọc được; nguồn ảnh ở assets/theme/CREDITS-themes.md.
+    Theme("onyx", "Đen Onyx", "Onyx", "Nền OLED than đen, không ảnh nền, thật gọn", "Deep OLED charcoal, no wallpaper, very clean",
+        mapOf("background_color" to "#0E0F12", "columns" to 5, "sky_intensity" to 0, "show_greeting" to false, "dock_title" to false, "app_glow" to false), null, listOf(0xFF0E0F12, 0xFF1C1E24)),
+    Theme("orba", "Sóng đêm", "Orba", "Sóng sáng xanh nửa đêm, quầng sáng quanh app", "Midnight-blue light waves with an app halo",
+        mapOf("background_color" to "#000628", "columns" to 5, "wallpaper_dim" to 0, "dock_title" to false, "show_greeting" to false, "app_glow" to true), "theme/orba.jpg", listOf(0xFF000628, 0xFF0B2A7A)),
+    Theme("midnight-glass", "Kính nửa đêm", "Midnight glass", "5 nền tối, tự đổi mỗi 30 phút", "5 dark backdrops, changing every 30 minutes",
+        mapOf("background_color" to "#0B0818", "columns" to 6, "wallpaper_rotation_minutes" to 30, "wallpaper_dim" to 15, "dock_glass" to true, "app_glow" to true, "header_white" to true),
+        null, listOf(0xFF0B0818, 0xFF3B1E6E), boAnh = "theme/midnight-glass", anhXem = "theme/midnight-glass/01-midnight-cinema.jpg"),
+    Theme("new-year", "Năm mới", "New Year", "4 ảnh pháo hoa, tự đổi mỗi 20 phút", "4 fireworks photos, changing every 20 minutes",
+        mapOf("background_color" to "#05060F", "wallpaper_rotation_minutes" to 20, "wallpaper_dim" to 10, "dock_glass" to true, "dock_title" to false),
+        null, listOf(0xFF05060F, 0xFF4A1A4A), boAnh = "theme/new-year", anhXem = "theme/new-year/01-melbourne.jpg"),
 )
 
 /** Thành phố cho dòng thời tiết trên Home sạch (weather_lat/lon/place của launcher). */

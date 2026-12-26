@@ -166,6 +166,10 @@ fun RestoreScreen(vm: PhienLamViec) {
                                 Checkbox(checked = checked, onCheckedChange = { vm.chonBatLai[pkg] = it })
                                 Column(Modifier.weight(1f)) {
                                     Text(tenDep(pkg), fontWeight = FontWeight.Medium)
+                                    val ghi = com.txa.cleantxa.dulieu.DuLieu.ghiChuCua(pkg)
+                                    if (ghi.isNotBlank()) {
+                                        GhiChuMo(ghi, pkg)
+                                    }
                                     Text(pkg, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }

@@ -1,10 +1,13 @@
 package com.gathin.tvhome
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Color
+import android.graphics.PixelFormat
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -12,6 +15,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -22,6 +27,9 @@ class HomeKeyService : AccessibilityService() {
     private var learnId: String? = null
     private var learnedId: String? = null
     private var volDir = 0
+    private var blankView: View? = null
+    private var unblankKeyCode = 0
+    private var blankOffReceiver: BroadcastReceiver? = null
 
     private val volRunnable = object : Runnable {
         override fun run() {
@@ -79,9 +87,16 @@ class HomeKeyService : AccessibilityService() {
 
     override fun onDestroy() {
         if (running === this) running = null
+        hideBlank()
         handler.removeCallbacks(volRunnable)
+        handler.removeCallbacks(resumeFilter)
         runCatching { unregisterReceiver(receiver) }
         super.onDestroy()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        hideBlank()
+        return super.onUnbind(intent)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -94,6 +109,7 @@ class HomeKeyService : AccessibilityService() {
             pkg == "com.google.android.leanbacklauncher" ||
             pkg == "com.mitv.tvhome"
         ) {
+            android.util.Log.i("CleanTxaBoot", "stock home seen, opening this one")
             launchHome()
         }
     }
@@ -101,6 +117,7 @@ class HomeKeyService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (handleUnblankKey(event)) return true
         val code = event.keyCode
         val scan = event.scanCode
 
@@ -116,6 +133,12 @@ class HomeKeyService : AccessibilityService() {
                     .putExtra("scancode", scan)
             )
             return true
+        }
+
+        // Mi TV: bộ lọc phím chặn nút âm lượng -> tạm tắt bộ lọc 4 giây để nút chạy như thường.
+        if (cfg.volumePausesFilter && (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            pauseKeyFilter()
+            return false
         }
 
         if (cfg.volumeKeyRepeat && (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)) {
@@ -154,6 +177,96 @@ class HomeKeyService : AccessibilityService() {
         return false
     }
 
+    private val resumeFilter = Runnable { setKeyFilter(true) }
+
+    private fun pauseKeyFilter() {
+        setKeyFilter(false)
+        handler.removeCallbacks(resumeFilter)
+        handler.postDelayed(resumeFilter, 4_000)
+    }
+
+    private fun setKeyFilter(on: Boolean) {
+        if (!on) hideBlank()
+        val info = serviceInfo ?: return
+        val flag = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        info.flags = if (on) info.flags or flag else info.flags and flag.inv()
+        serviceInfo = info
+    }
+
+    @Suppress("DEPRECATION")
+    private fun showBlank(): Boolean {
+        if (blankView != null) return true
+        val wm = getSystemService(WindowManager::class.java) ?: return false
+        val v = View(this).apply { setBackgroundColor(Color.BLACK) }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_FULLSCREEN,
+            PixelFormat.OPAQUE,
+        ).apply {
+            screenBrightness = 0f
+        }
+        try {
+            wm.addView(v, lp)
+        } catch (_: RuntimeException) {
+            return false
+        }
+        blankView = v
+        unblankKeyCode = 0
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                hideBlank()
+            }
+        }
+        blankOffReceiver = r
+        val f = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(r, f, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(r, f)
+        }
+        return true
+    }
+
+    fun hideBlank() {
+        blankOffReceiver?.let { r ->
+            runCatching { unregisterReceiver(r) }
+            blankOffReceiver = null
+        }
+        val v = blankView ?: return
+        runCatching { getSystemService(WindowManager::class.java)?.removeView(v) }
+        blankView = null
+    }
+
+    private fun handleUnblankKey(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (unblankKeyCode != 0) {
+            if (code == unblankKeyCode) {
+                if (event.action == KeyEvent.ACTION_UP) unblankKeyCode = 0
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_DOWN) unblankKeyCode = 0
+        }
+        if (blankView == null || event.action != KeyEvent.ACTION_DOWN) return false
+        if (code == KeyEvent.KEYCODE_VOLUME_UP ||
+            code == KeyEvent.KEYCODE_VOLUME_DOWN ||
+            code == KeyEvent.KEYCODE_VOLUME_MUTE
+        ) return false
+        hideBlank()
+        if (code == KeyEvent.KEYCODE_POWER ||
+            code == KeyEvent.KEYCODE_SLEEP ||
+            code == KeyEvent.KEYCODE_WAKEUP
+        ) return false
+        unblankKeyCode = code
+        return true
+    }
+
     private fun isNavigationKey(keyCode: Int): Boolean = when (keyCode) {
         KeyEvent.KEYCODE_DPAD_UP,
         KeyEvent.KEYCODE_DPAD_DOWN,
@@ -175,16 +288,7 @@ class HomeKeyService : AccessibilityService() {
         }
     }
 
-    private fun openSystemSettings() {
-        val primary = Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { startActivity(primary) }.isFailure) {
-            // Fallback cho TCL khi Settings.ACTION_SETTINGS bị chặn.
-            runCatching {
-                packageManager.getLeanbackLaunchIntentForPackage("com.android.tv.settings")
-                    ?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }
-        }
-    }
+    private fun openSystemSettings() = openTvSettings(cfg.settingsKeyClearTask)
 
     private fun launchTarget(target: String) {
         when (target) {
@@ -217,6 +321,18 @@ class HomeKeyService : AccessibilityService() {
 
         fun sleepNow(): Boolean =
             Build.VERSION.SDK_INT >= 28 && running?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) == true
+
+        /** Hiện dòng "Tắt hình, vẫn nghe tiếng" khi dịch vụ phím đang chạy và bắt phím remote. */
+        fun canBlank(): Boolean {
+            val s = running ?: return false
+            val info = s.serviceInfo ?: return false
+            return (info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0
+        }
+
+        fun blankScreen(): Boolean {
+            val s = running ?: return false
+            return canBlank() && s.showBlank()
+        }
     }
 }
 

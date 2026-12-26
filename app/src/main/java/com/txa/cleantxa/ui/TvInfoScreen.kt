@@ -110,7 +110,7 @@ fun TvInfoScreen(vm: PhienLamViec) {
         TxaCard(
             title = tv.tenHienThi.ifBlank { tv.model },
             subtitle = "Android ${tv.android} (SDK ${tv.sdk}) · " +
-                if (!vm.dangAdb && vm.dangLienKetNgam) t("🔗 Liên kết ngầm Wi-Fi (${vm.ip}) · Không cần ADB", "🔗 Wi-Fi Background Link (${vm.ip}) · No ADB")
+                if (!vm.dangAdb && vm.dangLienKetNgam) t("🔗 TXALink Wi-Fi (${vm.ip}) · Không cần ADB", "🔗 TXALink Wi-Fi (${vm.ip}) · No ADB")
                 else "${vm.ip}:${vm.cong}",
             icon = Icons.Default.Tv,
             highlighted = true,
@@ -292,8 +292,8 @@ fun TvInfoScreen(vm: PhienLamViec) {
             if (!vm.dangAdb && vm.dangLienKetNgam) {
                 Text(
                     t(
-                        "Đang điều khiển qua Liên kết ngầm Wi-Fi (ADB đang tắt): bạn có thể dùng đầy đủ Remote, gõ tiếng Việt, cài APK, giải phóng RAM và Tuỳ chỉnh giao diện Home sạch. Chỉ khi cần tắt / bật lại gói hệ thống của hãng mới cần bật tạm ADB.",
-                        "Connected via Wi-Fi Background Link (ADB is off): Remote, Vietnamese typing, APK install, RAM boost, and Clean Home customisation all work directly. Turn on ADB only when disabling or restoring system packages."
+                        "Đang điều khiển qua TXALink Wi-Fi (ADB đang tắt): bạn có thể dùng đầy đủ Remote, gõ tiếng Việt, cài APK, giải phóng RAM và Tuỳ chỉnh giao diện Home sạch. Chỉ khi cần tắt / bật lại gói hệ thống của hãng mới cần bật tạm ADB.",
+                        "Connected via TXALink Wi-Fi (ADB is off): Remote, Vietnamese typing, APK install, RAM boost, and Clean Home customisation all work directly. Turn on ADB only when disabling or restoring system packages."
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,

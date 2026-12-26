@@ -497,10 +497,10 @@ private fun TheLienKetTrenTv() {
     }
 
     TxaCard(
-        title = t("TxaLink · Cầu nối TV", "TxaLink · TV Bridge"),
+        title = t("TXALink · Dịch vụ TV", "TXALink · TV Service"),
         subtitle = t(
-            "Đang chạy ngầm · ${localIp ?: "Wi-Fi"}:${TxaLinkStore.PORT} — Cấp quyền 1 lần ở đây để điện thoại đã tin cậy luôn tự kết nối & điều khiển TV kể cả khi tắt ADB.",
-            "Running in background · ${localIp ?: "Wi-Fi"}:${TxaLinkStore.PORT} — Grant permissions once so trusted phones auto-connect even when ADB is off.",
+            "Dịch vụ sẵn sàng · ${localIp ?: "Wi-Fi"}:${TxaLinkStore.PORT} — Cấp quyền 1 lần ở đây để điện thoại đã xác nhận luôn tự kết nối & điều khiển TV kể cả khi tắt ADB.",
+            "Service ready · ${localIp ?: "Wi-Fi"}:${TxaLinkStore.PORT} — Grant permissions once so paired phones auto-connect even when ADB is off.",
         ),
         icon = Icons.Default.Phonelink,
         highlighted = true,
@@ -516,7 +516,7 @@ private fun TheLienKetTrenTv() {
                 onGrant = { openSettingSafe(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
             )
             TvPermissionRow(
-                title = t("2. Hiện hộp xác nhận khi chạy ngầm", "2. Background Pairing Prompt"),
+                title = t("2. Hiện hộp xác nhận kết nối", "2. Pairing Prompt"),
                 desc = t(
                     "Hiện bảng bấm \"Tin tưởng\" ngay trên màn đang xem khi ghép điện thoại mới lần đầu.",
                     "Shows the one-time \"Trust\" prompt over any screen when pairing a new phone.",
@@ -637,9 +637,9 @@ private fun TheLienKetDienThoai(vm: PhienLamViec) {
 
     TxaCard(
         title = if (vm.dangLienKetNgam && vm.thongTin != null) {
-            t("Đã liên kết ngầm: ${vm.thongTin!!.tenHienThi.ifBlank { vm.ip }}", "Linked: ${vm.thongTin!!.tenHienThi.ifBlank { vm.ip }}")
+            t("Đã kết nối TXALink: ${vm.thongTin!!.tenHienThi.ifBlank { vm.ip }}", "TXALink: ${vm.thongTin!!.tenHienThi.ifBlank { vm.ip }}")
         } else {
-            t("TxaLink · Điều khiển TV", "TxaLink · TV Remote")
+            t("TXALink · Điều khiển TV", "TXALink · TV Remote")
         },
         subtitle = if (vm.dangLienKetNgam && vm.thongTin != null) {
             val ramTxt = vm.ramTv?.takeIf { it.second > 0 }?.let { (free, total) ->
@@ -725,7 +725,7 @@ private fun TheLienKetDienThoai(vm: PhienLamViec) {
                                 ) {
                                     Icon(Icons.Default.Link, null, Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (d.isTrusted) t("Kết nối ngầm", "Link") else t("Ghép tin cậy", "Trust"))
+                                    Text(if (d.isTrusted) t("Kết nối", "Connect") else t("Ghép đôi", "Pair"))
                                 }
                             }
                         }
@@ -775,7 +775,7 @@ private fun TheLienKetDienThoai(vm: PhienLamViec) {
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (vm.dangQuetLink) t("Đang quét mạng…", "Scanning…")
-                            else t("Quét tìm TV chạy ngầm", "Scan for TVs")
+                            else t("Quét tìm TV", "Scan for TVs")
                         )
                     }
                 }
@@ -787,7 +787,7 @@ private fun TheLienKetDienThoai(vm: PhienLamViec) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    t("Tự động kết nối ngầm khi mở app", "Auto-connect silently on launch"),
+                    t("Tự động kết nối khi mở app", "Auto-connect on launch"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -838,8 +838,8 @@ private fun TheLienKetDienThoai(vm: PhienLamViec) {
             text = {
                 Text(
                     t(
-                        "Nhìn lên màn hình tivi và bấm \"Tin tưởng & Cho phép\" trên hộp thoại có mã $pin.\n\n(Chỉ cần xác nhận một lần duy nhất — từ lần sau hai máy sẽ tự kết nối ngầm khi chung mạng Wi-Fi).",
-                        "Look at your TV screen and select \"Trust & Allow\" on the prompt showing code $pin.\n\n(One-time setup — next time both devices will auto-connect silently over Wi-Fi).",
+                        "Nhìn lên màn hình tivi và bấm \"Tin tưởng & Cho phép\" trên hộp thoại có mã $pin.\n\n(Chỉ cần xác nhận một lần duy nhất — từ lần sau hai máy sẽ tự kết nối khi chung mạng Wi-Fi).",
+                        "Look at your TV screen and select \"Trust & Allow\" on the prompt showing code $pin.\n\n(One-time setup — next time both devices will auto-connect over Wi-Fi).",
                     )
                 )
             },

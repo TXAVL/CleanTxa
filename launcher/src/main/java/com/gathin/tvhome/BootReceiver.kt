@@ -19,6 +19,13 @@ class BootReceiver : BroadcastReceiver() {
                 return
             }
         }
+        if (cfg.bootToLiveTv && !cfg.kidsMode && runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, android.media.tv.TvContract.Channels.CONTENT_URI)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.isSuccess
+        ) return
         if (cfg.powerOnHomeAlways) {
             runCatching {
                 context.startActivity(

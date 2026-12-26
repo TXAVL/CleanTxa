@@ -15,8 +15,8 @@ android {
         applicationId = "com.txa.cleantxa"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "1.3.5"
+        versionCode = 19
+        versionName = "1.3.6"
     }
 
     // Khoá ký cố định cho mọi bản phát hành (để cập nhật đè được). File nằm ở keystore/ và không đưa lên GitHub;

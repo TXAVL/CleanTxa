@@ -96,6 +96,16 @@ object KeHoach {
      * kể cả khi danh sách đúng mẫu có. Sony seeds.iot / Shield ask = điều khiển nhà thông minh (Google Home, Alexa).
      */
     private val GOOGLE_HOME = Regex("""^com\.google\.android\.apps\.mediashell$|chromecast|googlecast|seeds\.iot|shield\.ask|^com\.google\.android\.tungsten\.setupwraith$""")
+
+    const val SETUPWRAITH = "com.google.android.tungsten.setupwraith"
+
+    /**
+     * Sony chạy Google TV (có launcherx). Khách BRAVIA BF1 mất mạng sau khi tivi ngủ dậy, đặt lại xuất xưởng thì
+     * hết, dọn lại thì bị; nghi setupwraith, chưa chứng minh được, nên chỉ cảnh báo chứ không chặn.
+     */
+    fun sonyGoogleTv(hang: String, nhan: String, caiDat: Set<String>): Boolean =
+        (hang.trim().equals("sony", true) || nhan.trim().equals("sony", true)) && "com.google.android.apps.tv.launcherx" in caiDat
+
     fun laGoiGoogleHome(pkg: String) = GOOGLE_HOME.containsMatchIn(pkg)
 
     /**
@@ -151,10 +161,10 @@ object KeHoach {
                 loai = if (laApp) LoaiMuc.UNG_DUNG else LoaiMuc.MAU,
                 nhom = g.nhom,
                 ghiChu = if (THEO_Y_RIENG.containsMatchIn(g.nhom))
-                    listOf(t("Người làm danh sách tắt theo ý riêng.", "Off by the list author's own choice."), g.ghiChu).filter { it.isNotBlank() }.joinToString(" ")
+                    listOf(t("Người làm danh sách tắt theo ý riêng.", "Off by the list author's own choice."), DuLieu.viHoac(p, g.ghiChu)).filter { it.isNotBlank() }.joinToString(" ")
                 else if (launcherGoc)
-                    listOf(t("Màn Home cũ của hãng: để bật thì có thể tự mở đè Home sạch lúc bật tivi.", "The maker's old Home: left on, it can open over the clean Home at power-on."), g.ghiChu).filter { it.isNotBlank() }.joinToString(" ")
-                else g.ghiChu,
+                    listOf(t("Màn Home cũ của hãng: để bật thì có thể tự mở đè Home sạch lúc bật tivi.", "The maker's old Home: left on, it can open over the clean Home at power-on."), DuLieu.viHoac(p, g.ghiChu)).filter { it.isNotBlank() }.joinToString(" ")
+                else DuLieu.viHoac(p, g.ghiChu),
                 soMauTat = tk.soMauTat, soMauGiu = tk.soMauGiu,
                 chonSan = !laApp && !THEO_Y_RIENG.containsMatchIn(g.nhom),
             )
@@ -215,5 +225,5 @@ object KeHoach {
     }
 
     /** Ghi chú đầu tiên người khác viết cho gói này, để biết nó là gì. */
-    private fun ghiChuChung(du: DuLieu, pkg: String): String = du.ghiChu[pkg] ?: ""
+    private fun ghiChuChung(du: DuLieu, pkg: String): String = DuLieu.viHoac(pkg, du.ghiChu[pkg] ?: "")
 }

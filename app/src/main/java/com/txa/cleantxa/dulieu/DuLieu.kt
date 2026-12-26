@@ -28,9 +28,31 @@ class DuLieu(val mau: List<MauTv>, val thongKe: Map<String, ThongKeGoi>) {
     companion object {
         @Volatile private var cache: DuLieu? = null
 
+        /**
+         * Ghi chú tiếng Việt viết tay cho ~300 gói hay gặp nhất (assets/ghi-chu-vi.json):
+         * cần biết từng mục dùng vào việc gì trước khi dọn và khi tìm mục lỡ tắt nhầm.
+         */
+        @Volatile var ghiChuVi: Map<String, String> = emptyMap()
+            private set
+
         fun nap(context: Context): DuLieu = cache ?: synchronized(this) {
-            cache ?: napTuOtaHoacDongGoi(context).also { cache = it }
+            cache ?: napTuOtaHoacDongGoi(context).also {
+                ghiChuVi = napVi(context)
+                cache = it
+            }
         }
+
+        private fun napVi(context: Context): Map<String, String> = runCatching {
+            val o = JSONObject(context.assets.open("ghi-chu-vi.json").bufferedReader(Charsets.UTF_8).use { it.readText() })
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }.getOrDefault(emptyMap())
+
+        /** Ghi chú tiếng Việt của gói khi app đang ở tiếng Việt, không có thì [goc]. */
+        fun viHoac(pkg: String, goc: String): String =
+            (if (com.txa.cleantxa.NgonNgu.tiengViet) ghiChuVi[pkg] else null) ?: goc
+
+        /** Ghi chú của gói (để hiện ở màn bật lại app): tiếng Việt nếu có, không thì ghi chú gốc trong danh sách mẫu. */
+        fun ghiChuCua(pkg: String): String = viHoac(pkg, cache?.ghiChu?.get(pkg) ?: "")
 
         /**
          * Đọc file đã tải về (nếu có); hỏng thì bỏ file đó và dùng bản đóng sẵn trong app, để một file dữ liệu lỗi

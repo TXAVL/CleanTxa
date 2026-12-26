@@ -25,6 +25,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -304,7 +305,29 @@ private fun ChannelPickerDialog(vm: PhienLamViec) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { vm.nenToiKenh = !vm.nenToiKenh }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t("Logo trên nền tối", "Logo on dark background"), fontWeight = FontWeight.Medium)
+                        Text(
+                            t(
+                                "Nền ô kênh như FPT Play, thay ảnh VTVgo nền trắng. Bấm Áp dụng để đổi cả ô đã có.",
+                                "Dark tiles like FPT Play instead of VTVgo's white pictures. Apply again to change existing tiles.",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = vm.nenToiKenh, onCheckedChange = { vm.nenToiKenh = it })
+                }
+                Spacer(Modifier.height(6.dp))
                 val filtered = remember(search, vm.dsKenhGo) {
                     val q = search.trim().lowercase()
                     if (q.isEmpty()) vm.dsKenhGo

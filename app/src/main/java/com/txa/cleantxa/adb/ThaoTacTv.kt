@@ -238,10 +238,30 @@ class ThaoTacTv(private val adb: KetNoiAdb, private val kho: KhoSaoLuu) {
         sh("echo '# boot'; cat /proc/uptime | cut -d' ' -f1; settings get global cleantv_boot; settings get global boot_count; dumpsys package $goi 2>/dev/null | grep -m1 -o 'stopped=[a-z]*'; " +
             "appops get $goi SYSTEM_ALERT_WINDOW 2>&1 | head -1; dumpsys package $goi 2>/dev/null | grep -m1 -o 'WRITE_SECURE_SETTINGS: granted=[a-z]*'; " +
             "logcat -d -v brief -s CleanTxaBoot:* 2>/dev/null | grep CleanTxaBoot | tail -6 | cut -c1-120; " +
-            "echo '# resolve'; $HOME_QUERY 2>&1 | tail -2; echo '# query'; cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>&1 | grep '/' | head -8; " +
+            // Android 6 trở xuống không có lệnh `cmd`: đọc Home từ dumpsys.
+            "if command -v cmd >/dev/null 2>&1; then echo '# resolve'; $HOME_QUERY 2>&1 | tail -2; echo '# query'; cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>&1 | grep '/' | head -8; " +
+            "else echo '# home-cu'; dumpsys package preferred-activities 2>/dev/null | grep -m6 -iE 'home|launcher|Activity'; dumpsys activity activities 2>/dev/null | grep -m4 -E 'mFocusedActivity|mResumedActivity|realActivity'; fi; " +
             "echo '# focus'; dumpsys window 2>/dev/null | grep -m2 -E 'mCurrentFocus|mFocusedApp'; echo '# a11y'; settings get secure enabled_accessibility_services")
             .lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
-            .let { if (loiGhiFile.isNotEmpty()) "# ghi-file\n$loiGhiFile\n$it" else it }.take(2700) + lanSapHome(goi)
+            .let { if (loiGhiFile.isNotEmpty()) "# ghi-file\n$loiGhiFile\n$it" else it }
+            .let { if (loiCaiHome.isNotEmpty()) "# cai-home\n$loiCaiHome\n$it" else it }.take(2700) + lanSapHome(goi)
+    }.getOrDefault("")
+
+    /**
+     * Chẩn đoán mạng gửi kèm báo cáo: DNS, sóng, tốc độ kết nối, app tạo mạng Wi-Fi, Android có thấy internet không,
+     * giờ tivi. Chỉ trả bản tóm tắt của [tomTatMang], không có tên Wi-Fi, IP, MAC.
+     */
+    fun chanDoanMang(): String = runCatching {
+        val dns = sh("settings get global private_dns_mode").trim()
+        val host = sh("settings get global private_dns_specifier").trim()
+        val wifi = runCatching { sh("dumpsys wifi") }.getOrDefault("")
+        // Đếm ngay trên tivi: dòng NetworkAgentInfo có tên Wi-Fi và IP, không kéo về. Không đọc /sys/class/net (Android 14 chặn).
+        // [^_]: bỏ EVER_VALIDATED (từng có internet), chỉ tính mạng ĐANG có internet.
+        fun dem(mau: String) = runCatching { sh("dumpsys connectivity 2>/dev/null | grep 'NetworkAgentInfo' | grep -c '$mau'").trim() }.getOrDefault("")
+        val lan = dem("Transports: ETHERNET")
+        val net = dem("Transports:.*[^_]VALIDATED")
+        val gio = runCatching { sh("date +%s").trim() }.getOrDefault("")
+        "\n# mang\n" + tomTatMang(dns, host, wifi, lan, net, gio)
     }.getOrDefault("")
 
     /**
@@ -576,6 +596,7 @@ class ThaoTacTv(private val adb: KetNoiAdb, private val kho: KhoSaoLuu) {
                 out = voiHan(120) { sh("pm install -r /data/local/tmp/tvhome.apk; rm -f /data/local/tmp/tvhome.apk") }
             }
         }
+        ghiLoiCai(out)
         // Thiếu chỗ thì kiểu cài luồng treo tới hết hạn, không in lỗi gì (máy ảo còn 240 MB, 01/11/2026): đo lại trước khi
         // đổ cho Play Protect.
         if (out.contains("TIMEOUT") && boNhoThap()) { thieuBoNho = true; return baoThieuBoNho(boNhoTrong()) }
@@ -747,6 +768,7 @@ class ThaoTacTv(private val adb: KetNoiAdb, private val kho: KhoSaoLuu) {
         if (thieuBoNho) return false
         val truoc = sh("settings get secure enabled_accessibility_services").trim()
         val out = caiApkHome(apk)
+        ghiLoiCai(out)
         thieuBoNho = !out.contains("Success") && (THIEU_CHO.containsMatchIn(out) || (out.contains("TIMEOUT") && boNhoThap()))
         if (truoc.contains(pkgHome)) {
             sh("settings put secure enabled_accessibility_services '$truoc'; settings put secure accessibility_enabled 1")
@@ -814,6 +836,13 @@ class ThaoTacTv(private val adb: KetNoiAdb, private val kho: KhoSaoLuu) {
 
     /** Lỗi lần ghi file hỏng gần nhất (ghiFileTheme), rỗng nếu chưa hỏng lần nào. */
     var loiGhiFile = ""
+    /** Lý do lần cài Home sạch hỏng gần nhất (dòng cuối của pm install), rỗng nếu lần cài gần nhất được. */
+    var loiCaiHome = ""
+
+    private fun ghiLoiCai(out: String) {
+        loiCaiHome = if (out.contains("Success")) "" else out.trim().lines().map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("at ") }.takeLast(3).joinToString(" | ").take(300).ifEmpty { "(trống)" }
+    }
     /** Quyền Home sạch cần cho Luôn mở / Mở đè mà tivi không cho cấp (dayCauHinh), rỗng nếu đủ. */
     var thieuQuyen = ""
 
@@ -1023,12 +1052,20 @@ class ThaoTacTv(private val adb: KetNoiAdb, private val kho: KhoSaoLuu) {
             // không có sự kiện để bắt (2.6.2–2.6.3 vì thế báo hỏng trên mọi Google TV; chẩn đoán 23/10/2026 cho thấy
             // focus đúng là HomeActivity của launcherx). Mở Cài đặt trước rồi mới bấm Home. Hai lần: dịch vụ vừa bật có thể
             // chưa kịp bind.
+            // Trên máy chậm Home sạch mở đè sau hơn 3 giây: đo nhiều lần tới 7 giây, và coi dòng log mở đè mới
+            // (sau lúc bấm) là bằng chứng mở đè đã chạy.
+            fun demMoDe() = sh("logcat -d -v brief -s CleanTxaBoot:* CleanTVBoot:* 2>/dev/null | grep -c 'stock home seen'").trim().toIntOrNull() ?: 0
             repeat(2) { lan ->
                 sh("am start -a android.settings.SETTINGS >/dev/null 2>&1")
                 Thread.sleep(1500)
+                val truoc = demMoDe()
                 sh("input keyevent KEYCODE_HOME")
-                Thread.sleep(3000)
-                if (goiDangHien() == pkgHome) return KetQuaPhimHome(true, emptyList(), "", "chuyen", true)
+                Thread.sleep(2000)
+                repeat(5) {
+                    if (goiDangHien() == pkgHome) return KetQuaPhimHome(true, emptyList(), "", "chuyen", true)
+                    Thread.sleep(1000)
+                }
+                if (goiDangHien() == pkgHome || demMoDe() > truoc) return KetQuaPhimHome(true, emptyList(), "", "chuyen", true)
                 if (lan == 0) { bao(t("Chờ Home sạch nhận lệnh, thử lại…", "Waiting for the clean Home to pick it up, retrying…")); Thread.sleep(3000) }
             }
             boChuyenHomeCu()
@@ -1491,7 +1528,13 @@ class ThaoTacTv(private val adb: KetNoiAdb, private val kho: KhoSaoLuu) {
         sh("pm grant $PKG_KHOA android.permission.WRITE_SECURE_SETTINGS 2>/dev/null; cmd appops set $PKG_KHOA AUTO_START allow 2>/dev/null; true")
         bao(t("Ghi giờ khoá và mã PIN…", "Saving the schedule and PIN…"))
         val kq = sh("content call --uri $khoaUri --method dat --arg '$json'")
-        if (!kq.contains("ok=1")) error(t("Tivi không nhận cấu hình: ${kq.trim()}", "The TV rejected the settings: ${kq.trim()}"))
+        if (!kq.contains("ok=1")) {
+            val nguoiDung = runCatching { sh("am get-current-user 2>/dev/null").trim().toIntOrNull() }.getOrNull()
+            if (kq.contains("Could not find provider") && nguoiDung != null && nguoiDung != 0)
+                error(t("Tivi đang ở hồ sơ hạn chế (giới hạn trẻ em của tivi), app Khoá trẻ em chỉ chạy ở hồ sơ chính. Trên tivi tắt giới hạn đó / chuyển về hồ sơ chính rồi lưu lại. Khoá của CleanTxa đã có khung giờ, mã PIN và khoá từng app nên không cần bật song song cái của tivi.",
+                    "The TV is in a restricted (kids) profile; the Kids lock app only runs in the main profile. Turn the TV's own restriction off / switch back to the main profile, then save again. CleanTxa's lock already has schedules, a PIN and per-app locks."))
+            error(t("Tivi không nhận cấu hình: ${kq.trim()}", "The TV rejected the settings: ${kq.trim()}"))
+        }
         bao(t("Bật dịch vụ khoá…", "Turning the lock service on…"))
         sh("s=\$(settings get secure enabled_accessibility_services); case \"\$s\" in *$khoaDv*) ;; null|'') settings put secure enabled_accessibility_services $khoaDv ;; *) settings put secure enabled_accessibility_services \"\$s:$khoaDv\" ;; esac; settings put secure accessibility_enabled 1")
     }
@@ -1712,6 +1755,33 @@ class ThaoTacTv(private val adb: KetNoiAdb, private val kho: KhoSaoLuu) {
             val trung = khoi.filter { it.contains("SSID: \"$ssid\"") }
             val cua = trung.singleOrNull() ?: return ""
             return Regex("""cname=([^ \n]+)""").find(cua)?.groupValues?.get(1) ?: ""
+        }
+
+        /**
+         * Tóm tắt mạng gửi kèm báo cáo. Chỉ ghép số và từ khoá cố định, không chép nguyên chữ nào của tivi: tên Wi-Fi, IP, MAC,
+         * tên máy chủ DNS riêng (NextDNS có mã cá nhân trong tên) không bao giờ lọt ra.
+         */
+        fun tomTatMang(dnsMode: String, dnsHost: String, dumpWifi: String, soMangLan: String, soMangCoInternet: String, gioTv: String): String {
+            val mode = dnsMode.takeIf { it in setOf("off", "opportunistic", "hostname") } ?: "mac-dinh"
+            val may = when {
+                dnsHost.isBlank() || dnsHost == "null" -> "khong"
+                dnsHost == "dns.adguard-dns.com" -> "adguard"
+                else -> "khac"
+            }
+            val info = dumpWifi.lines().firstOrNull { it.contains("mWifiInfo") }?.replace(Regex("\"[^\"]*\""), "") ?: ""
+            fun so(mau: String) = Regex(mau).find(info)?.groupValues?.get(1) ?: "?"
+            val rssi = so("""RSSI: (-?\d{1,4})\b""")
+            val wifi = if (rssi == "?" || rssi == "-127") "khong"
+                else "song=$rssi toc-do=${so("""(?<!Tx )(?<!Rx )(?<!Supported )Link speed: (-?\d{1,5})\s?Mbps""")} tan-so=${so("""Frequency: (\d{4,5})\s?MHz""")}"
+            val chu = chuWifiDangDung(dumpWifi)
+            val chuGhi = when {
+                chu.isNullOrBlank() -> "khong-ro"
+                chu.contains("setupwraith") -> "setupwraith"
+                chu.contains("settings") || chu.startsWith("android.uid.system") -> "cai-dat"
+                else -> "khac"
+            }
+            fun coKhong(n: String) = n.toIntOrNull()?.let { if (it > 0) "co" else "khong" } ?: "khong-ro"
+            return "dns=$mode may-chu=$may\nwifi: $wifi chu=$chuGhi\nlan=${coKhong(soMangLan)}\ninternet=${coKhong(soMangCoInternet)} gio-tivi=${gioTv.toLongOrNull() ?: "?"}"
         }
 
         /** Lỗi kiểu kết nối ADB đã đứt (libadb: "connect() must be called first", luồng đóng, mạng reset). */

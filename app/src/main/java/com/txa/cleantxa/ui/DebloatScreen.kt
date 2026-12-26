@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import com.txa.cleantxa.t
 fun DebloatScreen(vm: PhienLamViec) {
     var search by remember { mutableStateOf("") }
     var showKeepWarning by remember { mutableStateOf(false) }
+    var showSonyWarning by remember { mutableStateOf(false) }
 
     val selectedCount = vm.muc.count { vm.chon[it.pkg] == true }
     val filtered = remember(search, vm.muc) {
@@ -151,9 +153,13 @@ fun DebloatScreen(vm: PhienLamViec) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
-                        val risky = vm.muc.filter { vm.chon[it.pkg] == true && KeHoach.nenGiu(it) }
-                        if (risky.isNotEmpty()) showKeepWarning = true
-                        else if (selectedCount > 0) vm.batDauTat() else vm.boQuaDon()
+                        if (vm.canhBaoMangSony()) {
+                            showSonyWarning = true
+                        } else {
+                            val risky = vm.muc.filter { vm.chon[it.pkg] == true && KeHoach.nenGiu(it) }
+                            if (risky.isNotEmpty()) showKeepWarning = true
+                            else if (selectedCount > 0) vm.batDauTat() else vm.boQuaDon()
+                        }
                     },
                     enabled = !vm.dangBan,
                     modifier = Modifier.fillMaxWidth(),
@@ -175,6 +181,47 @@ fun DebloatScreen(vm: PhienLamViec) {
                 CommandPreviewButton { vm.lenhDon() }
             }
         }
+    }
+
+    if (showSonyWarning) {
+        AlertDialog(
+            onDismissRequest = { showSonyWarning = false },
+            icon = { Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text(t("Tivi Sony: cân nhắc giữ setupwraith", "Sony TV: consider keeping setupwraith")) },
+            text = {
+                Text(
+                    t(
+                        "Có chủ tivi Sony báo mất mạng sau khi tivi ngủ rồi bật lại, dù Wi-Fi vẫn báo đã kết nối. Gói này đang bị nghi, chưa chắc chắn.\n\nGiữ lại: tránh được rủi ro đó, nhưng Home gốc có thể hiện lại.\nVẫn tắt: nếu sau này mất mạng, vào \"Bật lại từng app\" bật lại ${KeHoach.SETUPWRAITH}.",
+                        "Some Sony owners lost their connection after the TV slept and woke, even though Wi-Fi still showed as connected. This package is suspected, not confirmed.\n\nKeep it: avoids that risk, but the original Home may come back.\nDisable it: if the connection drops later, turn ${KeHoach.SETUPWRAITH} back on under \"Re-enable single apps\"."
+                    )
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    vm.chon[KeHoach.SETUPWRAITH] = false
+                    showSonyWarning = false
+                    val risky = vm.muc.filter { vm.chon[it.pkg] == true && KeHoach.nenGiu(it) }
+                    if (risky.isNotEmpty()) showKeepWarning = true
+                    else if (vm.soDaChon() > 0) vm.batDauTat()
+                }) {
+                    Text(t("Giữ lại", "Keep it"))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        showSonyWarning = false
+                        val risky = vm.muc.filter { vm.chon[it.pkg] == true && KeHoach.nenGiu(it) }
+                        if (risky.isNotEmpty()) showKeepWarning = true else vm.batDauTat()
+                    }) {
+                        Text(t("Vẫn tắt", "Disable it"), color = MaterialTheme.colorScheme.error)
+                    }
+                    TextButton(onClick = { showSonyWarning = false }) {
+                        Text(t("Thôi", "Cancel"))
+                    }
+                }
+            },
+        )
     }
 
     if (showKeepWarning) {
@@ -241,7 +288,7 @@ private fun PackageRow(m: MucGoi, checked: Boolean, onToggle: (Boolean) -> Unit)
                 Text(tenDep(m.pkg), fontWeight = FontWeight.SemiBold)
                 Text(m.pkg, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (m.ghiChu.isNotBlank()) {
-                    Text(m.ghiChu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    GhiChuMo(m.ghiChu, m.pkg)
                 }
                 if (m.soMauTat > 0 || m.soMauGiu > 0) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -253,6 +300,34 @@ private fun PackageRow(m: MucGoi, checked: Boolean, onToggle: (Boolean) -> Unit)
                 }
             }
             Checkbox(checked = checked, onCheckedChange = onToggle)
+        }
+    }
+}
+
+@Composable
+fun GhiChuMo(ghi: String, khoa: String) {
+    var mo by rememberSaveable(khoa) { mutableStateOf(false) }
+    var dai by remember(khoa) { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .then(if (dai || mo) Modifier.clickable { mo = !mo } else Modifier)
+    ) {
+        Text(
+            text = ghi,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = if (mo) Int.MAX_VALUE else 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            onTextLayout = { if (!mo) dai = it.hasVisualOverflow }
+        )
+        if (dai || mo) {
+            Text(
+                text = if (mo) t("Thu gọn", "Show less") else t("Xem thêm", "Show more"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }

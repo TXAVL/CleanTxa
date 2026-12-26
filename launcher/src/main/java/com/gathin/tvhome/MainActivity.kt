@@ -186,6 +186,10 @@ class MainActivity : Activity() {
             showSearchDialog()
             return true
         }
+        // Nút kênh trên màn Home không mở Live TV.
+        if (cfg.homeIgnoreChannelKeys &&
+            (keyCode == KeyEvent.KEYCODE_CHANNEL_UP || keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN)
+        ) return true
         return super.onKeyDown(keyCode, event)
     }
 
@@ -339,7 +343,7 @@ class MainActivity : Activity() {
         pillsBar.addView(wifiPill)
 
         settingsPill = makePill(tr("Cài đặt", "Settings")) {
-            openSystemSettings()
+            if (cfg.settingsButtonPanel) showQuickSettingsMenu() else openSystemSettings()
         }.apply {
             setOnLongClickListener { showQuickSettingsMenu(); true }
         }
@@ -1150,29 +1154,35 @@ class MainActivity : Activity() {
         }.onFailure { toast(tr("Không chuyển được nguồn vào", "Could not switch input")) }
     }
 
-    private fun openSystemSettings() {
-        val primary = Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { startActivity(primary) }.isFailure) {
-            runCatching {
-                packageManager.getLeanbackLaunchIntentForPackage("com.android.tv.settings")
-                    ?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    private fun openSystemSettings() = openTvSettings(cfg.settingsKeyClearTask)
+
+    /** Giữ OK trên nút Cài đặt: mở nhanh Tắt hình, Wi-Fi, Bluetooth, Ứng dụng, Hiện lại app đã ẩn, Bố cục nhanh & Tuỳ chọn nhà phát triển. */
+    private fun showQuickSettingsMenu() {
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        if (HomeKeyService.canBlank()) {
+            items += tr(
+                "Tắt hình, vẫn nghe tiếng (bấm nút bất kỳ để hiện lại)",
+                "Picture off, sound on (any button brings it back)",
+            ) to {
+                if (!HomeKeyService.blankScreen()) {
+                    toast(tr("Không tắt hình được trên tivi này", "Not available on this TV"))
+                }
             }
         }
-    }
-
-    /** Giữ OK trên nút Cài đặt: mở nhanh Wi-Fi, Ứng dụng, Hiện lại app đã ẩn, Bố cục nhanh & Tuỳ chọn nhà phát triển. */
-    private fun showQuickSettingsMenu() {
-        val items = mutableListOf<Pair<String, () -> Unit>>(
-            tr("Mạng & Wi-Fi", "Network & Wi-Fi") to {
-                runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            },
-            tr("Quản lý ứng dụng (Bật lại)", "Apps (Re-enable)") to {
-                runCatching { startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            },
-            tr("Đổi nhanh bố cục & cỡ ô trên TV", "Quick layout & tile size") to {
-                showQuickLayoutDialog()
-            },
-        )
+        items += tr("Mạng & Wi-Fi", "Network & Wi-Fi") to {
+            runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+        bluetoothIntent()?.let { bt ->
+            items += tr("Bluetooth", "Bluetooth") to {
+                runCatching { startActivity(bt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }
+        items += tr("Quản lý ứng dụng (Bật lại)", "Apps (Re-enable)") to {
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+        items += tr("Đổi nhanh bố cục & cỡ ô trên TV", "Quick layout & tile size") to {
+            showQuickLayoutDialog()
+        }
         if (cfg.hiddenApps.isNotEmpty()) {
             items += tr("Ứng dụng đã ẩn (${cfg.hiddenApps.size}) — Hiện lại", "Hidden apps (${cfg.hiddenApps.size}) — Unhide") to {
                 showUnhideAppsDialog()
